@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Space Flying</title>
+<meta name="description" content="Space Flying — a pixel-art desktop game about flying a rocket through the solar system. Coming soon.">
+<meta name="theme-color" content="#07060f">
+<style>
+  html, body { margin: 0; height: 100%; background: #07060f; overflow: hidden; }
+  canvas {
+    display: block; width: 100vw; height: 100vh;
+    image-rendering: pixelated; image-rendering: crisp-edges; image-rendering: pixelated;
+  }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  noscript p { color: #cfd6ff; font: 16px/1.5 monospace; text-align: center; padding: 20vh 1rem 0; }
+</style>
+</head>
+<body>
+<h1 class="sr-only">Space Flying</h1>
+<p class="sr-only">A desktop game, coming soon. A rocket flies past the sun and the eight planets of the solar system: Mercury, Venus, Earth, Mars, Jupiter, Saturn, Uranus and Neptune.</p>
+<canvas id="scene" role="img" aria-label="Pixel art: a rocket flying over the sun and the eight planets of the solar system"></canvas>
+<noscript><p>Space Flying — a desktop game, coming soon. Enable JavaScript to see the home screen.</p></noscript>
+<script src="sprites.js" defer></script>
+<script src="home.js" defer></script>
+</body>
+</html>
