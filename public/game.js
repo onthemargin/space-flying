@@ -5,7 +5,7 @@
 (function (root) {
   'use strict';
 
-  // w/h are hitboxes and match the sprites in sprites.js drawn at 2x.
+  // w/h are hitboxes and match the sprite sizes in sprites.js.
   const TYPES = {
     drifter:   { w: 18, h: 14, hp: 1, score: 100 },  // slow, weaves up and down
     swooper:   { w: 18, h: 10, hp: 1, score: 150 },  // fast, homes in on your height

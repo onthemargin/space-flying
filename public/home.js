@@ -18,7 +18,7 @@
   let W = 0, H = 0, bg = null, twinkles = [], rocket = null, particles = [], layout = null;
 
   const makeCanvas = G.makeCanvas, spriteCanvas = G.spriteCanvas, drawText = G.drawText, rng = G.rng;
-  function rocketCanvas() { return G.gridCanvas(SF.ROCKET, 1); }
+  function rocketCanvas() { return G.gridCanvas(SF.outline(SF.ROCKET), 1); }
 
   function centreText(g, str, y, scale, color) {
     drawText(g, str, Math.round((W - SF.textWidth(str) * scale) / 2), y, scale, color);
@@ -135,7 +135,7 @@
     ctx.imageSmoothingEnabled = false;
     layout = computeLayout();
     bg = paintBackground();
-    rocket = { sprite: rocketCanvas(), x: W * 0.6, y: H * 0.37, scale: layout.k >= 0.8 ? 2 : 1 };
+    rocket = { sprite: rocketCanvas(), x: W * 0.6, y: H * 0.37, scale: layout.k >= 0.8 ? 1 : 0.5, puff: layout.k >= 0.8 ? 2 : 1 };
     particles = [];
 
     // the real <button> sits invisibly over the one drawn on the canvas
@@ -179,7 +179,7 @@
     if (!still) {
       for (let i = 0; i < 3; i++) {
         const speed = 45 + Math.random() * 50, spread = (Math.random() - 0.5) * 22;
-        particles.push({ x: tailX + (Math.random() - 0.5) * 3 * rocket.scale, y: tailY + (Math.random() - 0.5) * 3 * rocket.scale,
+        particles.push({ x: tailX + (Math.random() - 0.5) * 3 * rocket.puff, y: tailY + (Math.random() - 0.5) * 3 * rocket.puff,
           vx: -dirX * speed - dirY * spread, vy: -dirY * speed + dirX * spread, age: 0, life: 0.45 + Math.random() * 0.6 });
       }
     }
@@ -188,7 +188,7 @@
       p.x += p.vx * dt; p.y += p.vy * dt;
       const f = p.age / p.life;
       ctx.fillStyle = FLAME[Math.min(FLAME.length - 1, Math.floor(f * FLAME.length))];
-      const size = f < 0.45 ? rocket.scale : 1;
+      const size = f < 0.45 ? rocket.puff : 1;
       ctx.fillRect(Math.round(p.x), Math.round(p.y), size, size);
     });
 

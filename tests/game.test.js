@@ -143,8 +143,16 @@ test('every game sprite is a rectangle that fits its hitbox, and the font covers
       assert.strictEqual(row.length, w);
       for (const ch of row) assert.ok(ch === '.' || def.palette[ch], type + ' key ' + ch);
     }
-    assert.strictEqual(Game.TYPES[type].w, w * 2);
-    assert.strictEqual(Game.TYPES[type].h, def.rows.length * 2);
+    // full-resolution art: one sprite cell is one scene pixel, and the hitbox is the sprite
+    assert.strictEqual(Game.TYPES[type].w, w);
+    assert.strictEqual(Game.TYPES[type].h, def.rows.length);
+    if (def.alt) {                                  // second animation frame, same size and palette
+      assert.strictEqual(def.alt.length, def.rows.length);
+      for (const row of def.alt) {
+        assert.strictEqual(row.length, w);
+        for (const ch of row) assert.ok(ch === '.' || def.palette[ch], type + ' alt key ' + ch);
+      }
+    }
   }
   for (const str of [...Object.values(Game.STRINGS), Game.LEVELS[0].title, 'SCORE 0123456789']) {
     for (const ch of str) assert.ok(SF.FONT[ch], 'missing glyph "' + ch + '" in ' + str);

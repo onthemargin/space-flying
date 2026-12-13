@@ -21,15 +21,18 @@
   // ---- art, built once -------------------------------------------------------
   const earth = SF.PLANETS[2];
   const art = {
-    rocketUp: G.gridCanvas(SF.ROCKET, 2),
+    rocketUp: G.gridCanvas(SF.outline(SF.ROCKET), 1),
     heart: G.gridCanvas(SF.HEART, 2),
-    earthBig: G.spriteCanvas(SF.planetSprite(Object.assign({}, earth, { r: 64, detail: 6.4 }))),
+    earthBig: G.spriteCanvas(SF.planetSprite(Object.assign({}, earth, { r: 64, detail: 6.4, flip: true }))),
     earthSmall: G.spriteCanvas(SF.planetSprite(Object.assign({}, earth, { r: 13, detail: 1.3 }))),
     moonBig: G.spriteCanvas(SF.planetSprite(Object.assign({}, SF.MOON, { r: 46, detail: 11.5 }))),
     enemy: {},
   };
   art.rocketRight = G.rotateRight(art.rocketUp);
-  Object.keys(SF.ALIENS).forEach(function (k) { art.enemy[k] = G.gridCanvas(SF.ALIENS[k], 2); });
+  Object.keys(SF.ALIENS).forEach(function (k) {   // [frame, alternate frame]
+    const def = SF.ALIENS[k], a = G.gridCanvas(SF.outline(def), 1);
+    art.enemy[k] = [a, def.alt ? G.gridCanvas(SF.outline(Object.assign({}, def, { rows: def.alt })), 1) : a];
+  });
 
   // ---- text ------------------------------------------------------------------
   function centre(str, y, scale, color) {
@@ -137,8 +140,16 @@
 
   function drawEntities() {
     state.enemies.forEach(function (e) {
-      const img = art.enemy[e.type];
-      ctx.drawImage(img, Math.round(e.x - img.width / 2), Math.round(e.y - img.height / 2));
+      const img = art.enemy[e.type][Math.floor(e.age * 5) % 2];
+      if (e.type === 'junk') {                      // debris tumbles in quarter turns
+        ctx.save();
+        ctx.translate(Math.round(e.x), Math.round(e.y));
+        ctx.rotate(Math.floor(e.age * 3) * Math.PI / 2);
+        ctx.drawImage(img, -img.width / 2, -img.height / 2);
+        ctx.restore();
+      } else {
+        ctx.drawImage(img, Math.round(e.x - img.width / 2), Math.round(e.y - img.height / 2));
+      }
     });
     state.shots.forEach(function (b) {
       ctx.fillStyle = YELLOW; ctx.fillRect(Math.round(b.x - 4), Math.round(b.y - 1), 8, 2);

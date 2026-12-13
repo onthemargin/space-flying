@@ -32,6 +32,14 @@ test('only Saturn has rings, and they reach beyond the disc', () => {
   }
 });
 
+test('a planet is lit from the left unless flipped', () => {
+  const sum = (s, x) => { let t = 0; for (let y = 0; y < s.h; y++) { const c = s.px[y * s.w + x]; if (c) t += c[0] + c[1] + c[2]; } return t; };
+  const p = SF.PLANETS[6];
+  const normal = SF.planetSprite(p), flipped = SF.planetSprite(Object.assign({}, p, { flip: true }));
+  assert.ok(sum(normal, 4) > sum(normal, normal.w - 5));
+  assert.ok(sum(flipped, 4) < sum(flipped, flipped.w - 5));
+});
+
 test('planets differ in colour', () => {
   const centre = p => { const s = SF.planetSprite(p); return s.px[s.cy * s.w + s.cx].join(); };
   assert.strictEqual(new Set(SF.PLANETS.map(centre)).size, 8);
@@ -50,6 +58,21 @@ test('the home screen has a tagline and a start button label, and no "desktop ga
   assert.ok(SF.TEXT.tagline.length > 10);
   assert.strictEqual(SF.TEXT.start, 'START GAME');
   for (const s of Object.values(SF.TEXT)) assert.ok(!/DESKTOP/.test(s), s);
+});
+
+test('the rocket is drawn at full resolution with a shaded side', () => {
+  assert.strictEqual(SF.ROCKET.rows[0].length, 22);
+  assert.strictEqual(SF.ROCKET.rows.length, 44);
+  const used = new Set(SF.ROCKET.rows.join(''));
+  for (const k of ['W', 'L', 'R', 'D']) assert.ok(used.has(k), 'uses ' + k);
+});
+
+test('outline() wraps a sprite in a one-pixel dark edge without touching its art', () => {
+  const def = { palette: { A: '#ffffff' }, rows: ['.A.', 'AAA'] };
+  const o = SF.outline(def);
+  assert.deepStrictEqual(o.rows, ['.KKK.', 'KKAKK', 'KAAAK', 'KKKKK']);
+  assert.ok(o.palette.K && o.palette.A);
+  assert.deepStrictEqual(def.rows, ['.A.', 'AAA']);
 });
 
 test('the font covers every string the page draws', () => {

@@ -104,7 +104,7 @@
     const w = 2 * hw + 1, h = 2 * hh + 1;
     const px = new Array(w * h).fill(null);
     const cos = Math.cos(RING_TILT), sin = Math.sin(RING_TILT);
-    const R = r + 0.5, d = p.detail || 1;
+    const R = r + 0.5, d = p.detail || 1, lx = p.flip ? -LIGHT[0] : LIGHT[0];   // flip: lit from the right
 
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
@@ -124,7 +124,7 @@
         }
         if (inDisc && !(ring && front)) {
           const nx = dx / R, ny = dy / R, nz = Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny));
-          const lum = Math.max(0, nx * LIGHT[0] + ny * LIGHT[1] + nz * LIGHT[2]);
+          const lum = Math.max(0, nx * lx + ny * LIGHT[1] + nz * LIGHT[2]);
           px[y * w + x] = lit(p.surface(dy / R, dx / d, dy / d, r / d, p.seed), lum, x, y);
         } else if (ring) {
           px[y * w + x] = ring;
@@ -134,60 +134,203 @@
     return { w: w, h: h, cx: hw, cy: hh, px: px };
   }
 
-  // ---- rocket (nose up) ----------------------------------------------------
+  // ---- sprite helpers ---------------------------------------------------------
+  // Sprites are character grids: '.' is empty, any other character is a palette key.
+  // Symmetric ones are authored as one half and mirrored.
+  function mirrorX(rows) {            // left half -> full width
+    return rows.map(function (r) { return r + r.split('').reverse().join(''); });
+  }
+  function mirrorY(rows) {            // top half -> full height
+    return rows.concat(rows.slice().reverse());
+  }
+  // Swap palette keys from column `from` rightwards: the side facing away from the light.
+  function shade(rows, from, map) {
+    return rows.map(function (r) {
+      return r.slice(0, from) + r.slice(from).replace(/./g, function (ch) { return map[ch] || ch; });
+    });
+  }
+  // A copy of the sprite with a one-pixel dark edge (key K) around it, so it reads
+  // against bright backdrops. The grid grows by one cell on every side.
+  function outline(def) {
+    const h = def.rows.length, w = def.rows[0].length;
+    const at = function (x, y) { return y >= 0 && y < h && x >= 0 && x < w && def.rows[y][x] !== '.'; };
+    const rows = [];
+    for (let y = -1; y <= h; y++) {
+      let row = '';
+      for (let x = -1; x <= w; x++) {
+        if (at(x, y)) { row += def.rows[y][x]; continue; }
+        let edge = false;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (at(x + dx, y + dy)) edge = true;
+        row += edge ? 'K' : '.';
+      }
+      rows.push(row);
+    }
+    return Object.assign({}, def, { rows: rows, palette: Object.assign({ K: '#0b0820' }, def.palette) });
+  }
+
+  // ---- rocket (nose up, lit from the left) ------------------------------------
   const ROCKET = {
     palette: {
-      R: '#e8405a', D: '#9a1f3f', W: '#f6f6fb', L: '#b8bfd6', G: '#5a5f7a',
-      B: '#1b2a6e', C: '#74dcff', Y: '#ffd95a',
+      R: '#e8405a', D: '#9a1f3f', H: '#ff8094', W: '#f6f6fb', L: '#b8bfd6', G: '#6a7090', g: '#40445e',
+      B: '#1b2a6e', b: '#0f1846', C: '#74dcff', Y: '#ffd95a', O: '#d49a2a', S: '#8a90a8',
     },
-    rows: [
-      '.....R.....',
-      '....RRD....',
-      '....RRD....',
-      '...RRRDD...',
-      '...RRRDD...',
-      '..WWWWLLL..',
-      '..WWWWWLL..',
-      '..WWBBBLL..',
-      '..WBCCBBL..',
-      '..WBCBBBL..',
-      '..WBBBBBL..',
-      '..WWBBBLL..',
-      '..WWWWWLL..',
-      '..YYYYYYY..',
-      '..WWWWWLL..',
-      '..WWWWWLL..',
-      '.RWWWWWLLD.',
-      'RRWWWWWLLDD',
-      'RRWWWWWLLDD',
-      'RRGGGGGGGDD',
-      'RR.GGGGG.DD',
-      'R...GGG...D',
-    ],
+    rows: shade(mirrorX([
+      '..........H',
+      '..........R',
+      '.........HR',
+      '.........RR',
+      '........HRR',
+      '........RRR',
+      '.......HRRR',
+      '.......RRRR',
+      '......HRRRR',
+      '......RRRRR',
+      '.....SSSSSS',
+      '.....WWWWWW',
+      '.....WWWWWW',
+      '.....WWWSSS',
+      '.....WWSBBB',
+      '.....WWSBCC',
+      '.....WWSBCB',
+      '.....WWSBBB',
+      '.....WWSBBB',
+      '.....WWWSSS',
+      '.....WWWWWW',
+      '.....WWWWWW',
+      '.....YYYYYY',
+      '.....YYYYYY',
+      '.....WWWWWW',
+      '.....WWWWWW',
+      '.....WWWWWW',
+      '.....WWWWWW',
+      '.....WWWWWW',
+      '....HWWWWWW',
+      '...HRWWWWWW',
+      '..HRRWWWWWW',
+      '.HRRRWWWWWW',
+      '.RRRRWWWWWW',
+      'HRRRRWWWWWW',
+      'RRRRRWWWWWW',
+      'RRRRRSSSSSS',
+      'RRRRRGGGGGG',
+      'RRRR.GGGGGG',
+      'RRR...GGGGG',
+      'RR....GGGGG',
+      'R......GGGG',
+      '.......GGGG',
+      '........ggg',
+    ]), 13, { W: 'L', R: 'D', H: 'D', Y: 'O', C: 'B', B: 'b', G: 'g', S: 'G' }),
   };
 
-  // ---- aliens and hazards (facing left; drawn at 2x) -------------------------
+  // ---- aliens and hazards (facing left; one cell is one scene pixel) ----------
+  // `alt` is an optional second animation frame.
+  const DRIFTER_TOP = [
+    '......HHG',
+    '....HHGGG',
+    '...HGGGGG',
+    '..HGGGGGG',
+    '.HGGEEEGG',
+    '.GGEEPPEG',
+    '.GGEEPPEG',
+    'GGGGEEEGG',
+    'GGGGGGGGG',
+    'GGGGGMMMM',
+    'gGGGGGGGG',
+  ];
   const ALIENS = {
     drifter: {
-      palette: { G: '#5ee66a', g: '#2a9a48', E: '#f6f6fb', P: '#1b1230' },
-      rows: ['...GGG...', '..GGGGG..', '.GEEGEEG.', '.GPEGPEG.', 'GGGGGGGGG', 'g.gGgGg.g', 'g..g.g..g'],
+      palette: { G: '#5ee66a', g: '#2a9a48', H: '#b6ffb0', E: '#f6f6fb', P: '#1b1230', M: '#17603a' },
+      rows: shade(mirrorX(DRIFTER_TOP.concat(['.gGGgGGgg', '.gG.gG.gG', 'g...g..g.'])), 13, { G: 'g', H: 'G' }),
+      alt: shade(mirrorX(DRIFTER_TOP.concat(['.gGGgGGgg', '..gG.gG.g', '..g..g..g'])), 13, { G: 'g', H: 'G' }),
     },
     swooper: {
-      palette: { M: '#d85ae8', m: '#7a2a9a', E: '#f6f6fb', P: '#1b1230', Y: '#ffd95a' },
-      rows: ['....MMMm.', '..MMMMMMm', 'MMPEMMMmY', '..MMMMMMm', '....MMMm.'],
+      palette: { M: '#d85ae8', m: '#7a2a9a', H: '#ffb0ff', E: '#f6f6fb', P: '#1b1230', Y: '#fff6c8', O: '#ff9a2e' },
+      rows: mirrorY([
+        '...........mmmMMm.',
+        '........mMMMMMMm..',
+        '.....HMMMMMMMMMmO.',
+        '..HHMMMEEMMMMMmmOY',
+        'HHMMMMEPPEMMMmmmOY',
+      ]),
+      alt: mirrorY([
+        '...........mmmMMm.',
+        '........mMMMMMMm..',
+        '.....HMMMMMMMMMm..',
+        '..HHMMMEEMMMMMmmO.',
+        'HHMMMMEPPEMMMmmmOO',
+      ]),
     },
     shooter: {
-      palette: { C: '#74dcff', E: '#f6f6fb', S: '#b8bfd6', s: '#5a5f7a', Y: '#ffd95a', R: '#e8405a' },
-      rows: ['....CCC....', '...CEECC...', '..CCCCCCC..', '.SSSSSSSSS.', 'YYSRSRSRSSS', '.SSSSSSSSS.',
-        '..sssssss..', '...s...s...'],
+      palette: { C: '#74dcff', c: '#2f8fc4', W: '#e8fbff', S: '#c8cee2', s: '#8a90a8', D: '#4a4e68',
+        R: '#e8405a', Y: '#ffd95a', A: '#5ee66a', P: '#1b1230' },
+      rows: shade(mirrorX([
+        '........cCC',
+        '......cCCCC',
+        '.....cCWCCC',
+        '....cCWCAAA',
+        '....cCCAPAA',
+        '....cCCAAAA',
+        '..SSSSSSSSS',
+        '.SSSSSSSSSS',
+        'SSRSSSYSSSR',
+        'SSSSSSSSSSS',
+        'sssssssssss',
+        '.ssssssssss',
+        '...DDsssDDD',
+        '....D...DDD',
+        '...DD....DD',
+        '...D......Y',
+      ]), 16, { S: 's', s: 'D', C: 'c', W: 'C' }),
+      alt: shade(mirrorX([
+        '........cCC',
+        '......cCCCC',
+        '.....cCWCCC',
+        '....cCWCAAA',
+        '....cCCAPAA',
+        '....cCCAAAA',
+        '..SSSSSSSSS',
+        '.SSSSSSSSSS',
+        'SSYSSSRSSSY',
+        'SSSSSSSSSSS',
+        'sssssssssss',
+        '.ssssssssss',
+        '...DDsssDDD',
+        '....D...DDD',
+        '...DD....DD',
+        '...D......R',
+      ]), 16, { S: 's', s: 'D', C: 'c', W: 'C' }),
     },
     junk: {
-      palette: { S: '#b8bfd6', s: '#5a5f7a', O: '#c9783a' },
-      rows: ['.Ss...', 'SSOs..', 'sSSSS.', '.sSOSs', '..sSs.', '...s..'],
+      palette: { S: '#b8bfd6', s: '#6a7090', W: '#f2f2f6', O: '#c9783a' },
+      rows: [
+        '....SSs.....',
+        '...SSSSs....',
+        '..SWSSSss...',
+        '.SSSSOSSs...',
+        'SSWSSSSSSs..',
+        'sSSSSSSOSSs.',
+        '.sSSSsSSSSSs',
+        '..sSSSSSWSSs',
+        '...sSOSSSSs.',
+        '....sSSSss..',
+        '.....sSss...',
+        '......ss....',
+      ],
     },
     satellite: {
-      palette: { B: '#3a6ae0', b: '#1b2a6e', S: '#b8bfd6', s: '#5a5f7a', Y: '#ffd95a' },
-      rows: ['BbB..SSS..BbB', 'BbB..SsS..BbB', 'BbBssSYSssBbB', 'BbB..SsS..BbB', 'BbB..SSS..BbB'],
+      palette: { B: '#3a6ae0', b: '#1b2a6e', L: '#8ab4ff', S: '#c8cee2', s: '#6a7090', W: '#f6f6fb', Y: '#ffd95a' },
+      rows: mirrorX([
+        '..........sSS',
+        'LBBbLBBb..SSS',
+        'BBBbBBBb..SWS',
+        'BBBbBBBb..SSS',
+        'bbbbbbbbssSYY',
+        'LBBbLBBbssSYY',
+        'BBBbBBBb..SSS',
+        'BBBbBBBb..SSS',
+        'bbbbbbbb..sSS',
+        '..........sss',
+      ]),
     },
   };
   const HEART = {
@@ -249,7 +392,7 @@
     start: 'START GAME',
   };
 
-  const api = { TEXT: TEXT, MOON: MOON, ALIENS: ALIENS, HEART: HEART, PLANETS: PLANETS, planetSprite: planetSprite, ROCKET: ROCKET, FONT: FONT,
+  const api = { TEXT: TEXT, outline: outline, MOON: MOON, ALIENS: ALIENS, HEART: HEART, PLANETS: PLANETS, planetSprite: planetSprite, ROCKET: ROCKET, FONT: FONT,
     textWidth: textWidth, noise: noise, hash: hash, bayer: bayer };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.SF = api;
