@@ -2,8 +2,10 @@
 // it up with nearest-neighbour sampling, so every scene pixel is a crisp block.
 (function () {
   'use strict';
-  const SF = window.SF;
+  const SF = window.SF, G = window.SFG;
+  const T = SF.TEXT;
   const canvas = document.getElementById('scene');
+  const startBtn = document.getElementById('start');
   const ctx = canvas.getContext('2d');
   const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -12,60 +14,11 @@
   const TITLE_ROWS = ['#f2ffff', '#b4f4ff', '#6adcff', '#4fa9ff', '#7c7dff', '#b35eff', '#e452cf'];
   const FLAME = ['#fff6c8', '#ffd95a', '#ff9a2e', '#f0524a', '#a8327a', '#4c2466'];
 
+  let hot = false;
   let W = 0, H = 0, bg = null, twinkles = [], rocket = null, particles = [], layout = null;
 
-  function rng(seed) {                    // mulberry32
-    return function () {
-      seed = (seed + 0x6d2b79f5) | 0;
-      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-  }
-
-  function makeCanvas(w, h) {
-    const c = document.createElement('canvas');
-    c.width = w; c.height = h;
-    return c;
-  }
-
-  function spriteCanvas(s) {
-    const c = makeCanvas(s.w, s.h), g = c.getContext('2d');
-    const img = g.createImageData(s.w, s.h);
-    for (let i = 0; i < s.px.length; i++) {
-      const p = s.px[i];
-      if (!p) continue;
-      img.data[i * 4] = p[0]; img.data[i * 4 + 1] = p[1]; img.data[i * 4 + 2] = p[2]; img.data[i * 4 + 3] = 255;
-    }
-    g.putImageData(img, 0, 0);
-    return c;
-  }
-
-  function rocketCanvas() {
-    const rows = SF.ROCKET.rows, c = makeCanvas(rows[0].length, rows.length), g = c.getContext('2d');
-    rows.forEach(function (row, y) {
-      for (let x = 0; x < row.length; x++) {
-        if (row[x] === '.') continue;
-        g.fillStyle = SF.ROCKET.palette[row[x]];
-        g.fillRect(x, y, 1, 1);
-      }
-    });
-    return c;
-  }
-
-  // color is a string, or a function of the glyph row (0..6) for gradients.
-  function drawText(g, str, x, y, scale, color) {
-    for (let i = 0; i < str.length; i++) {
-      const glyph = SF.FONT[str[i]];
-      if (!glyph) continue;
-      for (let r = 0; r < 7; r++) {
-        g.fillStyle = typeof color === 'function' ? color(r) : color;
-        for (let c = 0; c < 5; c++) {
-          if (glyph[r][c] === '#') g.fillRect(x + (i * 6 + c) * scale, y + r * scale, scale, scale);
-        }
-      }
-    }
-  }
+  const makeCanvas = G.makeCanvas, spriteCanvas = G.spriteCanvas, drawText = G.drawText, rng = G.rng;
+  function rocketCanvas() { return G.gridCanvas(SF.ROCKET, 1); }
 
   function centreText(g, str, y, scale, color) {
     drawText(g, str, Math.round((W - SF.textWidth(str) * scale) / 2), y, scale, color);
@@ -91,8 +44,12 @@
       p.y = Math.round(H * 0.66 + lift[i] * k);
       x += 2 * half[i];
     });
-    const titleScale = Math.max(2, Math.min(4, Math.floor((W - 16) / SF.textWidth('SPACE FLYING'))));
-    return { k: k, sun: sun, planets: planets, titleScale: titleScale, labels: k >= 0.95 };
+    const titleScale = Math.max(2, Math.min(4, Math.floor((W - 16) / SF.textWidth(T.title))));
+    // start button
+    const bs = k >= 0.8 ? 2 : 1;
+    const bw = (SF.textWidth(T.start) + 12) * bs, bh = 13 * bs;
+    const button = { x: Math.round((W - bw) / 2), y: H - bh - 10, w: bw, h: bh, scale: bs };
+    return { k: k, sun: sun, planets: planets, titleScale: titleScale, labels: k >= 0.95, button: button };
   }
 
   function paintBackground() {
@@ -164,9 +121,9 @@
 
     // title: drop shadow, then a top-to-bottom gradient
     const ts = layout.titleScale, ty = Math.round(H * 0.1);
-    centreText(g, 'SPACE FLYING', ty + ts, ts, '#2a1458');
-    centreText(g, 'SPACE FLYING', ty, ts, function (row) { return TITLE_ROWS[row]; });
-    centreText(g, 'A DESKTOP GAME', H - 15, 1, '#737bb0');
+    centreText(g, T.title, ty + ts, ts, '#2a1458');
+    centreText(g, T.title, ty, ts, function (row) { return TITLE_ROWS[row]; });
+    if (W >= SF.textWidth(T.tagline) + 8) centreText(g, T.tagline, ty + 8 * ts + 6, 1, '#9fdcff');
     return c;
   }
 
@@ -180,6 +137,23 @@
     bg = paintBackground();
     rocket = { sprite: rocketCanvas(), x: W * 0.6, y: H * 0.37, scale: layout.k >= 0.8 ? 2 : 1 };
     particles = [];
+
+    // the real <button> sits invisibly over the one drawn on the canvas
+    const b = layout.button, sx = window.innerWidth / W, sy = window.innerHeight / H;
+    startBtn.style.left = b.x * sx + 'px'; startBtn.style.top = b.y * sy + 'px';
+    startBtn.style.width = b.w * sx + 'px'; startBtn.style.height = b.h * sy + 'px';
+  }
+
+  function drawButton(t) {
+    const b = layout.button, u = b.scale;
+    ctx.fillStyle = '#0b0820';                       // drop shadow
+    ctx.fillRect(b.x + u, b.y + 2 * u, b.w, b.h);
+    ctx.fillStyle = hot ? '#f2ffff' : (still || t % 1.2 < 0.6) ? '#6adcff' : '#b35eff';
+    ctx.fillRect(b.x + u, b.y, b.w - 2 * u, b.h);    // border with clipped corners
+    ctx.fillRect(b.x, b.y + u, b.w, b.h - 2 * u);
+    ctx.fillStyle = hot ? '#4a34b0' : '#1c1450';
+    ctx.fillRect(b.x + u, b.y + u, b.w - 2 * u, b.h - 2 * u);
+    drawText(ctx, T.start, b.x + Math.round((b.w - SF.textWidth(T.start) * u) / 2), b.y + 3 * u, u, '#f2ffff');
   }
 
   function frame(t, dt) {
@@ -226,7 +200,7 @@
     ctx.drawImage(rocket.sprite, -w / 2, -len / 2, w, len);
     ctx.restore();
 
-    if (still || t % 1.3 < 0.85) centreText(ctx, 'COMING SOON', H - 30, 1, '#ffd95a');
+    drawButton(t);
   }
 
   let last = 0;
@@ -236,6 +210,18 @@
     last = t;
     if (!still) requestAnimationFrame(loop);
   }
+
+  // With animation off, nothing repaints by itself.
+  function repaint() { if (still) frame(performance.now() / 1000, 0); }
+  function setHot(v) { hot = v; repaint(); }
+  startBtn.addEventListener('mouseenter', function () { setHot(true); });
+  startBtn.addEventListener('mouseleave', function () { setHot(document.activeElement === startBtn); });
+  startBtn.addEventListener('focus', function () { setHot(true); });
+  startBtn.addEventListener('blur', function () { setHot(false); });
+  startBtn.addEventListener('click', function () { window.location.href = 'play.html'; });
+  window.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && e.target !== startBtn) startBtn.click();
+  });
 
   let pending = 0;
   window.addEventListener('resize', function () {

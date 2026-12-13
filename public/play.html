@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Space Flying — Level 1: Earth to the Moon</title>
+<meta name="description" content="Space Flying, level 1: blast off from Earth and fight your way to the Moon.">
+<meta name="theme-color" content="#07060f">
+<style>
+  html, body { margin: 0; height: 100%; background: #07060f; overflow: hidden; }
+  canvas {
+    display: block; width: 100vw; height: 100vh;
+    image-rendering: crisp-edges; image-rendering: pixelated;
+  }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  noscript p { color: #cfd6ff; font: 16px/1.5 monospace; text-align: center; padding: 20vh 1rem 0; }
+</style>
+</head>
+<body>
+<h1 class="sr-only">Space Flying — Level 1: Earth to the Moon</h1>
+<p class="sr-only">A keyboard game. Press Space to blast off. Move with the arrow keys or W, A, S, D, shoot with Space, pause with Escape.</p>
+<canvas id="scene" role="img" aria-label="Space Flying game screen"></canvas>
+<noscript><p>Space Flying — enable JavaScript to play.</p></noscript>
+<script src="sprites.js" defer></script>
+<script src="gfx.js" defer></script>
+<script src="game.js" defer></script>
+<script src="play.js" defer></script>
+</body>
+</html>

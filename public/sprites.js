@@ -77,6 +77,11 @@
     } },
   ];
 
+  const MOON = { name: 'MOON', r: 4, seed: 97, surface: function (lat, dx, dy, r, seed) {
+    const n = noise(dx / 1.1, dy / 1.1, seed);
+    return n > 0.68 ? [118, 120, 134] : n < 0.26 ? [216, 216, 224] : [174, 176, 190];
+  } };
+
   // Light comes from the sun, off to the left and slightly above.
   const LIGHT = (function () {
     const v = [-0.74, -0.36, 0.57], m = Math.hypot(v[0], v[1], v[2]);
@@ -99,7 +104,7 @@
     const w = 2 * hw + 1, h = 2 * hh + 1;
     const px = new Array(w * h).fill(null);
     const cos = Math.cos(RING_TILT), sin = Math.sin(RING_TILT);
-    const R = r + 0.5;
+    const R = r + 0.5, d = p.detail || 1;
 
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
@@ -120,7 +125,7 @@
         if (inDisc && !(ring && front)) {
           const nx = dx / R, ny = dy / R, nz = Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny));
           const lum = Math.max(0, nx * LIGHT[0] + ny * LIGHT[1] + nz * LIGHT[2]);
-          px[y * w + x] = lit(p.surface(dy / R, dx, dy, r, p.seed), lum, x, y);
+          px[y * w + x] = lit(p.surface(dy / R, dx / d, dy / d, r / d, p.seed), lum, x, y);
         } else if (ring) {
           px[y * w + x] = ring;
         }
@@ -161,9 +166,51 @@
     ],
   };
 
+  // ---- aliens and hazards (facing left; drawn at 2x) -------------------------
+  const ALIENS = {
+    drifter: {
+      palette: { G: '#5ee66a', g: '#2a9a48', E: '#f6f6fb', P: '#1b1230' },
+      rows: ['...GGG...', '..GGGGG..', '.GEEGEEG.', '.GPEGPEG.', 'GGGGGGGGG', 'g.gGgGg.g', 'g..g.g..g'],
+    },
+    swooper: {
+      palette: { M: '#d85ae8', m: '#7a2a9a', E: '#f6f6fb', P: '#1b1230', Y: '#ffd95a' },
+      rows: ['....MMMm.', '..MMMMMMm', 'MMPEMMMmY', '..MMMMMMm', '....MMMm.'],
+    },
+    shooter: {
+      palette: { C: '#74dcff', E: '#f6f6fb', S: '#b8bfd6', s: '#5a5f7a', Y: '#ffd95a', R: '#e8405a' },
+      rows: ['....CCC....', '...CEECC...', '..CCCCCCC..', '.SSSSSSSSS.', 'YYSRSRSRSSS', '.SSSSSSSSS.',
+        '..sssssss..', '...s...s...'],
+    },
+    junk: {
+      palette: { S: '#b8bfd6', s: '#5a5f7a', O: '#c9783a' },
+      rows: ['.Ss...', 'SSOs..', 'sSSSS.', '.sSOSs', '..sSs.', '...s..'],
+    },
+    satellite: {
+      palette: { B: '#3a6ae0', b: '#1b2a6e', S: '#b8bfd6', s: '#5a5f7a', Y: '#ffd95a' },
+      rows: ['BbB..SSS..BbB', 'BbB..SsS..BbB', 'BbBssSYSssBbB', 'BbB..SsS..BbB', 'BbB..SSS..BbB'],
+    },
+  };
+  const HEART = {
+    palette: { R: '#e8405a', W: '#ffc2cc' },
+    rows: ['.RR.RR.', 'RWRRRRR', 'RRRRRRR', '.RRRRR.', '..RRR..', '...R...'],
+  };
+
   // ---- 5x7 pixel font ------------------------------------------------------
   const FONT = {
     ' ': ['.....', '.....', '.....', '.....', '.....', '.....', '.....'],
+    '.': ['.....', '.....', '.....', '.....', '.....', '.##..', '.##..'],
+    '-': ['.....', '.....', '.....', '.###.', '.....', '.....', '.....'],
+    '!': ['..#..', '..#..', '..#..', '..#..', '..#..', '.....', '..#..'],
+    0: ['.###.', '#...#', '#..##', '#.#.#', '##..#', '#...#', '.###.'],
+    1: ['..#..', '.##..', '..#..', '..#..', '..#..', '..#..', '.###.'],
+    2: ['.###.', '#...#', '....#', '...#.', '..#..', '.#...', '#####'],
+    3: ['####.', '....#', '....#', '.###.', '....#', '....#', '####.'],
+    4: ['#...#', '#...#', '#...#', '#####', '....#', '....#', '....#'],
+    5: ['#####', '#....', '#....', '####.', '....#', '....#', '####.'],
+    6: ['.###.', '#....', '#....', '####.', '#...#', '#...#', '.###.'],
+    7: ['#####', '....#', '...#.', '..#..', '..#..', '..#..', '..#..'],
+    8: ['.###.', '#...#', '#...#', '.###.', '#...#', '#...#', '.###.'],
+    9: ['.###.', '#...#', '#...#', '.####', '....#', '....#', '.###.'],
     A: ['.###.', '#...#', '#...#', '#####', '#...#', '#...#', '#...#'],
     B: ['####.', '#...#', '#...#', '####.', '#...#', '#...#', '####.'],
     C: ['.####', '#....', '#....', '#....', '#....', '#....', '.####'],
@@ -195,7 +242,14 @@
   // Width in font pixels: 5 per glyph plus 1 between glyphs.
   function textWidth(str) { return str.length * 6 - 1; }
 
-  const api = { PLANETS: PLANETS, planetSprite: planetSprite, ROCKET: ROCKET, FONT: FONT,
+  // Every string the home screen draws.
+  const TEXT = {
+    title: 'SPACE FLYING',
+    tagline: 'BLAST OFF. FIGHT ALIENS. REACH NEPTUNE.',
+    start: 'START GAME',
+  };
+
+  const api = { TEXT: TEXT, MOON: MOON, ALIENS: ALIENS, HEART: HEART, PLANETS: PLANETS, planetSprite: planetSprite, ROCKET: ROCKET, FONT: FONT,
     textWidth: textWidth, noise: noise, hash: hash, bayer: bayer };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.SF = api;

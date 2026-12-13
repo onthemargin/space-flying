@@ -2,5 +2,5 @@
   "name": "space-flying",
   "private": true,
   "type": "commonjs",
-  "scripts": { "test": "node --test tests/sprites.test.js" }
+  "scripts": { "test": "node --test tests/sprites.test.js tests/game.test.js" }
 }

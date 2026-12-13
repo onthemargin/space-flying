@@ -1,9 +1,13 @@
 # Space Flying
 
-A pixel-art desktop game about flying a rocket through the solar system. Work in progress — so far there is a home screen.
+A pixel-art side-scrolling shooter: blast off from Earth, fight aliens and fly a rocket across the solar system to Neptune. Work in progress — level 1 (Earth to the Moon) is playable.
 
-- `public/` — the static site: `index.html`, `sprites.js` (sprite data and generators, no DOM), `home.js` (canvas scene)
-- `tests/` — unit tests for the sprite code
+- `public/` — the static site
+  - `sprites.js` — sprite data, planet generator, pixel font (no DOM)
+  - `game.js` — the rules: levels, movement, collisions, phases (no DOM, deterministic)
+  - `gfx.js` — canvas helpers
+  - `index.html` + `home.js` — home screen; `play.html` + `play.js` — the game
+- `tests/` — unit tests for the sprites and the game rules
 
 No build step and no dependencies. Everything on screen is drawn in code; there are no image or font files.
 

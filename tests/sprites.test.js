@@ -46,8 +46,14 @@ test('the rocket sprite is a rectangle using only palette keys', () => {
   }
 });
 
+test('the home screen has a tagline and a start button label, and no "desktop game" line', () => {
+  assert.ok(SF.TEXT.tagline.length > 10);
+  assert.strictEqual(SF.TEXT.start, 'START GAME');
+  for (const s of Object.values(SF.TEXT)) assert.ok(!/DESKTOP/.test(s), s);
+});
+
 test('the font covers every string the page draws', () => {
-  const strings = ['SPACE FLYING', 'COMING SOON', 'A DESKTOP GAME', 'SUN', ...SF.PLANETS.map(p => p.name)];
+  const strings = [...Object.values(SF.TEXT), 'SUN', ...SF.PLANETS.map(p => p.name)];
   for (const s of strings) for (const ch of s) {
     const g = SF.FONT[ch];
     assert.ok(g, 'missing glyph ' + ch);
