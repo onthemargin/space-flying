@@ -1,6 +1,7 @@
 {
   "name": "space-flying",
   "private": true,
+  "license": "MIT",
   "type": "commonjs",
-  "scripts": { "test": "node --test tests/sprites.test.js tests/game.test.js" }
+  "scripts": { "test": "node --test tests/sprites.test.js tests/game.test.js tests/scores.test.js tests/fit.test.js tests/touch.test.js tests/audio.test.js tests/levels.test.js tests/levels/*.test.js" }
 }

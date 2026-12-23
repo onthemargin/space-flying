@@ -388,8 +388,12 @@
   // Every string the home screen draws.
   const TEXT = {
     title: 'SPACE FLYING',
-    tagline: 'BLAST OFF. FIGHT ALIENS. REACH NEPTUNE.',
+    tagline: 'BLAST OFF. VISIT EVERY PLANET. FLY HOME.',
     start: 'START GAME',
+    controls: 'ARROW KEYS MOVE - SPACE BAR SHOOTS',
+    touchControls: 'ON-SCREEN PAD MOVES - FIRE SHOOTS',
+    music: 'PRESS ANY KEY FOR MUSIC - M MUTES', touchMusic: 'TAP FOR MUSIC',
+    top: 'TOP SCORES',
   };
 
   const api = { TEXT: TEXT, outline: outline, MOON: MOON, ALIENS: ALIENS, HEART: HEART, PLANETS: PLANETS, planetSprite: planetSprite, ROCKET: ROCKET, FONT: FONT,

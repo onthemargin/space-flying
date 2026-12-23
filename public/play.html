@@ -3,27 +3,84 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Space Flying — Level 1: Earth to the Moon</title>
-<meta name="description" content="Space Flying, level 1: blast off from Earth and fight your way to the Moon.">
+<title>Space Flying — the game</title>
+<meta name="description" content="Space Flying: nine levels from Earth to every planet and home again.">
 <meta name="theme-color" content="#07060f">
 <style>
-  html, body { margin: 0; height: 100%; background: #07060f; overflow: hidden; }
+  html, body { margin: 0; height: 100%; background: #07060f; overflow: hidden; overscroll-behavior: none; touch-action: none; }
+  /* pinned to the visible viewport: on iPad Safari viewport-height units are taller than the screen */
   canvas {
-    display: block; width: 100vw; height: 100vh;
+    display: block; position: fixed; inset: 0; width: 100%; height: 100%;
     image-rendering: crisp-edges; image-rendering: pixelated;
   }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  /* on-screen controls, shown once a finger touches the screen */
+  #touch { position: fixed; inset: 0; pointer-events: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  #touch[hidden] { display: none; }
+  #pad, #fire, #pause, #mute {
+    position: absolute; pointer-events: auto; touch-action: none; box-sizing: border-box; margin: 0; padding: 0;
+    border: 3px solid rgba(207, 214, 255, 0.55); background: rgba(28, 20, 80, 0.38); color: rgba(242, 255, 255, 0.85);
+    border-radius: 50%; -webkit-tap-highlight-color: transparent; outline: none;
+  }
+  #pad {
+    --size: min(150px, 34vw, 36vh); width: var(--size); height: var(--size);
+    left: calc(18px + env(safe-area-inset-left)); bottom: calc(18px + env(safe-area-inset-bottom));
+  }
+  #pad i { position: absolute; width: 0; height: 0; border: calc(var(--size) * 0.09) solid transparent; opacity: 0.8; }
+  #pad .u { left: 50%; top: 9%; transform: translateX(-50%); border-top-width: 0; border-bottom-color: #cfd6ff; }
+  #pad .d { left: 50%; bottom: 9%; transform: translateX(-50%); border-bottom-width: 0; border-top-color: #cfd6ff; }
+  #pad .l { top: 50%; left: 9%; transform: translateY(-50%); border-left-width: 0; border-right-color: #cfd6ff; }
+  #pad .r { top: 50%; right: 9%; transform: translateY(-50%); border-right-width: 0; border-left-color: #cfd6ff; }
+  #pad b {       /* the thumb */
+    position: absolute; left: 50%; top: 50%; width: 36%; height: 36%; margin: -18% 0 0 -18%; border-radius: 50%;
+    background: rgba(106, 220, 255, 0.5); border: 2px solid rgba(242, 255, 255, 0.7); box-sizing: border-box;
+  }
+  #fire {
+    --size: min(120px, 28vw, 30vh); width: var(--size); height: var(--size);
+    right: calc(22px + env(safe-area-inset-right)); bottom: calc(26px + env(safe-area-inset-bottom));
+    border-color: rgba(255, 217, 90, 0.75); background: rgba(232, 64, 90, 0.42);
+    font: bold calc(var(--size) * 0.22) ui-monospace, Menlo, monospace; letter-spacing: 0.06em;
+  }
+  #fire.on, #pause.on, #mute.on { background: rgba(255, 217, 90, 0.6); }
+  #pause {
+    width: 44px; height: 44px; right: calc(14px + env(safe-area-inset-right)); top: calc(56px + env(safe-area-inset-top));
+    font: bold 15px ui-monospace, Menlo, monospace;
+  }
+  #mute {
+    width: 44px; height: 44px; right: calc(14px + env(safe-area-inset-right)); top: calc(108px + env(safe-area-inset-top));
+    font: bold 20px ui-monospace, Menlo, monospace;
+  }
+  #mute.off { opacity: 0.45; text-decoration: line-through; }
   noscript p { color: #cfd6ff; font: 16px/1.5 monospace; text-align: center; padding: 20vh 1rem 0; }
 </style>
 </head>
 <body>
-<h1 class="sr-only">Space Flying — Level 1: Earth to the Moon</h1>
-<p class="sr-only">A keyboard game. Press Space to blast off. Move with the arrow keys or W, A, S, D, shoot with Space, pause with Escape.</p>
+<h1 class="sr-only">Space Flying — the game</h1>
+<p class="sr-only">Press Space to blast off. Move with the arrow keys, shoot with the space bar, pause with Escape, mute the sound with M. Nine levels, each harder than the last: Mercury, Venus, the Moon, Mars, Jupiter, Saturn, Uranus, Neptune, and home to Earth. On a touch screen, an on-screen pad moves the rocket and a Fire button shoots.</p>
 <canvas id="scene" role="img" aria-label="Space Flying game screen"></canvas>
+<div id="touch" hidden>
+  <div id="pad" role="group" aria-label="Move the rocket"><i class="u"></i><i class="d"></i><i class="l"></i><i class="r"></i><b></b></div>
+  <button id="pause" type="button" aria-label="Pause">II</button>
+  <button id="mute" type="button" aria-label="Sound on or off">&#9834;&#xFE0E;</button>
+  <button id="fire" type="button" aria-label="Fire">FIRE</button>
+</div>
 <noscript><p>Space Flying — enable JavaScript to play.</p></noscript>
 <script src="sprites.js" defer></script>
+<script src="fit.js" defer></script>
 <script src="gfx.js" defer></script>
 <script src="game.js" defer></script>
+<script src="levels/l1.js" defer></script>
+<script src="levels/l2.js" defer></script>
+<script src="levels/l3.js" defer></script>
+<script src="levels/l4.js" defer></script>
+<script src="levels/l5.js" defer></script>
+<script src="levels/l6.js" defer></script>
+<script src="levels/l7.js" defer></script>
+<script src="levels/l8.js" defer></script>
+<script src="levels/l9.js" defer></script>
+<script src="scores.js" defer></script>
+<script src="touch.js" defer></script>
+<script src="audio.js" defer></script>
 <script src="play.js" defer></script>
 </body>
 </html>

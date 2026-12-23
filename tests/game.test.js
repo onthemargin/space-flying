@@ -3,6 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const SF = require('../public/sprites.js');
 const Game = require('../public/game.js');
+const L1 = Game.register(require('../public/levels/l1.js'));
 
 const W = 480, H = 270, DT = 1 / 60;
 const NONE = {};
@@ -77,16 +78,48 @@ test('losing every heart ends the game', () => {
   assert.strictEqual(s.phase, 'gameover');
 });
 
-test('a shooter stops, fires toward the player, and its shots hurt', () => {
+test('a type can fire through the api: shots fly at the player, are speed-capped, and hurt', () => {
   const s = flight({ number: 9, title: 'T', duration: 60, spawns: [] });
-  Game.spawn(s, 'shooter', 0.5);
-  let sawShot = null;
-  for (let i = 0; i < 600 && s.player.hearts === Game.PLAYER.hearts; i++) {
-    Game.step(s, NONE, DT);
-    if (!sawShot && s.enemyShots.length) sawShot = Object.assign({}, s.enemyShots[0]);
-  }
-  assert.ok(sawShot && sawShot.vx < 0);
+  const e = Game.spawn(s, 'satellite', 0.5);
+  e.x = s.player.x + 200; e.y = s.player.y;
+  Game.api.aim(s, e, 9999);
+  const shot = s.enemyShots[0];
+  assert.ok(shot.vx < 0);
+  assert.ok(Math.abs(Math.hypot(shot.vx, shot.vy) - Game.ENEMY_SHOT.max) < 0.01);
+  const ev = s.events.find(x => x.type === 'enemyShot');
+  assert.strictEqual(ev.src, e.id);
+  e.hp = 0;
+  run(s, NONE, 1.5);
   assert.strictEqual(s.player.hearts, Game.PLAYER.hearts - 1);
+});
+
+test('a type can add more things through the api, up to a cap', () => {
+  const s = flight({ number: 9, title: 'T', duration: 60, spawns: [] });
+  for (let i = 0; i < Game.MAX_ENEMIES + 10; i++) Game.api.spawn(s, 'junk', 300, 100);
+  Game.step(s, NONE, DT);
+  assert.strictEqual(s.enemies.length, Game.MAX_ENEMIES);
+});
+
+test('a heart pickup mends one heart, cannot be shot, and never hurts', () => {
+  const s = flight({ number: 9, title: 'T', duration: 60, spawns: [] });
+  s.player.hearts = 1;
+  const e = Game.spawn(s, 'heart', 0.5);
+  e.x = s.player.x + 60; e.y = s.player.y;
+  run(s, { fire: true }, 0.4);
+  assert.strictEqual(s.enemies.length, 1, 'shots pass through it');
+  run(s, NONE, 2);
+  assert.strictEqual(s.player.hearts, 2);
+  assert.strictEqual(s.enemies.length, 0);
+  const full = Game.spawn(s, 'heart', 0.5);
+  full.x = s.player.x; full.y = s.player.y; s.player.hearts = Game.PLAYER.hearts;
+  Game.step(s, NONE, DT);
+  assert.strictEqual(s.player.hearts, Game.PLAYER.hearts, 'never more than full');
+});
+
+test('score carries into the next level', () => {
+  const s = Game.createGame(EMPTY, W, H, { score: 1250 });
+  assert.strictEqual(s.score, 1250);
+  assert.strictEqual(s.player.hearts, Game.PLAYER.hearts);
 });
 
 test('enemies appear at their scripted times and leave off the left edge harmlessly', () => {
@@ -109,52 +142,64 @@ test('surviving the flight leads to the landing, then level complete', () => {
   assert.strictEqual(Game.progress(s), 1);
 });
 
-test('level 1 is Earth to the Moon: a scripted, gentle tutorial', () => {
-  const L = Game.LEVELS[0];
-  assert.strictEqual(L.number, 1);
-  assert.strictEqual(L.from, 'EARTH');
-  assert.match(L.to, /MOON/);
-  assert.ok(L.spawns.length >= 30);
-  L.spawns.forEach((sp, i) => {
-    assert.ok(Game.TYPES[sp.type], sp.type);
-    assert.ok(sp.y >= 0 && sp.y <= 1);
-    assert.ok(sp.t < L.duration);
-    if (i) assert.ok(sp.t >= L.spawns[i - 1].t, 'sorted by time');
-  });
-  const types = new Set(L.spawns.map(sp => sp.type));
-  for (const t of ['drifter', 'swooper', 'shooter', 'junk', 'satellite']) assert.ok(types.has(t), t);
-  assert.strictEqual(L.spawns[0].type, 'drifter');
-  assert.ok(L.spawns.find(sp => sp.type === 'shooter').t > L.duration / 2, 'shooters only in the second half');
-});
-
 test('an unattended run of level 1 always ends', () => {
   // a full unattended run must terminate in gameover or complete, never hang
-  const s = flight(Game.LEVELS[0]);
-  run(s, { fire: true }, Game.LEVELS[0].duration + Game.CLEAR_GRACE + Game.LANDING_TIME + 2);
+  const s = flight(L1);
+  run(s, { fire: true }, L1.duration + Game.CLEAR_GRACE + Game.LANDING_TIME + 2);
   assert.ok(s.phase === 'complete' || s.phase === 'gameover', s.phase);
 });
 
-test('every game sprite is a rectangle that fits its hitbox, and the font covers game text', () => {
-  for (const type of Object.keys(Game.TYPES)) {
-    const def = SF.ALIENS[type];
-    assert.ok(def, 'sprite for ' + type);
-    const w = def.rows[0].length;
-    for (const row of def.rows) {
-      assert.strictEqual(row.length, w);
-      for (const ch of row) assert.ok(ch === '.' || def.palette[ch], type + ' key ' + ch);
-    }
-    // full-resolution art: one sprite cell is one scene pixel, and the hitbox is the sprite
-    assert.strictEqual(Game.TYPES[type].w, w);
-    assert.strictEqual(Game.TYPES[type].h, def.rows.length);
-    if (def.alt) {                                  // second animation frame, same size and palette
-      assert.strictEqual(def.alt.length, def.rows.length);
-      for (const row of def.alt) {
-        assert.strictEqual(row.length, w);
-        for (const ch of row) assert.ok(ch === '.' || def.palette[ch], type + ' alt key ' + ch);
-      }
-    }
-  }
-  for (const str of [...Object.values(Game.STRINGS), Game.LEVELS[0].title, 'SCORE 0123456789']) {
+test('the font covers every game string', () => {
+  for (const str of [...Object.values(Game.STRINGS).flat().filter(v => typeof v === 'string'), 'SCORE 0123456789', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ']) {
     for (const ch of str) assert.ok(SF.FONT[ch], 'missing glyph "' + ch + '" in ' + str);
   }
+});
+
+test('ramming a boss hurts the rocket but does not destroy the boss', () => {
+  Game.register({ number: 8, types: { testBoss: { w: 60, h: 40, hp: 30, score: 1000, hazard: false, boss: true, move() {} } } });
+  const s = flight({ number: 9, title: 'T', duration: 60, spawns: [] });
+  const e = Game.spawn(s, 'testBoss', 0.5);
+  e.x = s.player.x; e.y = s.player.y;
+  Game.step(s, NONE, DT);
+  assert.strictEqual(s.player.hearts, Game.PLAYER.hearts - 1);
+  assert.strictEqual(s.enemies.length, 1);
+  assert.strictEqual(s.enemies[0].hp, 30);
+});
+
+// ---- tuned for players aged 8 to 10 -----------------------------------------
+test('forgiving for young players: five hearts, a long safe spell after a hit', () => {
+  assert.strictEqual(Game.PLAYER.hearts, 5);
+  assert.ok(Game.PLAYER.invuln >= 2);
+});
+
+test('a graze does not count: only the middle of the rocket can be hit', () => {
+  assert.ok(Game.PLAYER.hitW <= Game.PLAYER.w * 0.7 && Game.PLAYER.hitH <= Game.PLAYER.h * 0.7);
+  const s = flight({ number: 9, title: 'T', duration: 60, spawns: [] });
+  const e = Game.spawn(s, 'junk', 0.5);                 // overlaps the sprite's nose, not its middle
+  e.vy = 0; e.x = s.player.x + Game.PLAYER.w / 2 + 3; e.y = s.player.y;
+  Game.step(s, NONE, 0.001);
+  assert.strictEqual(s.player.hearts, Game.PLAYER.hearts);
+  e.x = s.player.x + 4;
+  Game.step(s, NONE, 0.001);
+  assert.strictEqual(s.player.hearts, Game.PLAYER.hearts - 1);
+});
+
+test('enemy shots fly slower than the level asks for, so they can be dodged', () => {
+  assert.ok(Game.ENEMY_SHOT.pace <= 0.75);
+  const s = flight({ number: 9, title: 'T', duration: 60, spawns: [] });
+  const e = Game.spawn(s, 'satellite', 0.05);
+  e.x = 400;
+  Game.api.fire(s, e, -100, 0);
+  const x0 = s.enemyShots[0].x;
+  e.hp = 0;
+  run(s, NONE, 1);
+  assert.ok(Math.abs((x0 - s.enemyShots[0].x) - 100 * Game.ENEMY_SHOT.pace) < 1);
+});
+
+test('every landing gets its own cheer: nine short high-five messages', () => {
+  const c = Game.STRINGS.cheers;
+  assert.strictEqual(c.length, 9);
+  assert.strictEqual(new Set(c).size, 9);
+  for (const str of c) assert.ok(str.length <= 22 && /!$/.test(str), str);
+  assert.ok(c.some(str => /HIGH FIVE/.test(str)));
 });

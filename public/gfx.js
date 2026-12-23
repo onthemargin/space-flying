@@ -87,6 +87,26 @@
     return c;
   }
 
-  window.SFG = { rng: rng, makeCanvas: makeCanvas, spriteCanvas: spriteCanvas, gridCanvas: gridCanvas,
+  // Size the canvas bitmap to what is actually visible. The canvas is pinned to the
+  // viewport with CSS, so its box (unlike 100vh on iPad Safari) excludes the toolbars.
+  function fit(canvas) {
+    const box = canvas.getBoundingClientRect();
+    const size = window.SFFit.sceneSize(Math.max(1, box.width), Math.max(1, box.height));
+    canvas.width = size.w; canvas.height = size.h;
+    return { W: size.w, H: size.h, cssW: box.width, cssH: box.height };
+  }
+
+  // The top-score table, centred, one row per entry: rank, initials, score, level reached.
+  function drawScores(g, w, y, list, scale, mark, flash) {
+    list.forEach(function (e, i) {
+      const row = (i + 1) + ' ' + e.name + ' ' + String(e.score).padStart(6, '0') + ' LV' + e.level;
+      const x = Math.round((w - SF.textWidth(row) * scale) / 2), ry = y + i * 9 * scale;
+      const color = i === mark ? (flash ? '#ffd95a' : '#f2ffff') : i === 0 ? '#6adcff' : '#cfd6ff';
+      drawText(g, row, x + scale, ry + scale, scale, '#0b0820');
+      drawText(g, row, x, ry, scale, color);
+    });
+  }
+
+  window.SFG = { fit: fit, drawScores: drawScores, rng: rng, makeCanvas: makeCanvas, spriteCanvas: spriteCanvas, gridCanvas: gridCanvas,
     rotateRight: rotateRight, drawText: drawText, spaceCanvas: spaceCanvas };
 })();

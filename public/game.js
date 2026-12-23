@@ -5,62 +5,65 @@
 (function (root) {
   'use strict';
 
-  // w/h are hitboxes and match the sprite sizes in sprites.js.
+  // Every level brings its own aliens and obstacles (public/levels/lN.js) and adds
+  // them here through register(). w/h are hitboxes and match the sprite sizes.
+  //   { w, h, hp, score, hazard, move(e, s, dt, api) }
+  // The heart is the one thing shared by all levels: fly into it to mend a heart.
   const TYPES = {
-    drifter:   { w: 18, h: 14, hp: 1, score: 100 },  // slow, weaves up and down
-    swooper:   { w: 18, h: 10, hp: 1, score: 150 },  // fast, homes in on your height
-    shooter:   { w: 22, h: 16, hp: 3, score: 300 },  // parks on the right and fires
-    junk:      { w: 12, h: 12, hp: 2, score: 50 },   // hazard: tumbling debris
-    satellite: { w: 26, h: 10, hp: 4, score: 75 },   // hazard: slow and tough
+    heart: { w: 14, h: 12, hp: 1, score: 0, pickup: true, level: 0, move: function (e, s, dt) { e.x -= 50 * dt; } },
   };
-  const PLAYER = { w: 30, h: 12, speed: 130, cooldown: 0.22, invuln: 1.6, hearts: 3 };
+  // Tuned for players aged 8 to 10: five hearts, a long safe spell after a hit, and
+  // only the middle of the rocket (hitW x hitH) can be hit, so a graze does not count.
+  const PLAYER = { w: 30, h: 12, hitW: 20, hitH: 8, speed: 130, cooldown: 0.18, invuln: 2.2, hearts: 5 };
   const SHOT = { w: 8, h: 2, speed: 340 };
-  const ENEMY_SHOT = { w: 4, h: 4, speed: 110 };
+  const ENEMY_SHOT = { w: 4, h: 4, speed: 110, max: 220, pace: 0.7 };   // pace: shots fly at this fraction of the asked speed
   const LAUNCH_TIME = 4.2;   // seconds from ignition to open space
   const LANDING_TIME = 5.5;
   const CLEAR_GRACE = 8;     // stragglers are abandoned this long after the script ends
+  const MAX_ENEMIES = 48;
   const TOP = 22, BOTTOM = 8; // playfield margins (HUD above, edge below)
 
   const STRINGS = {
-    level: 'LEVEL 1', press: 'PRESS SPACE TO BLAST OFF', blast: 'BLAST OFF!',
-    controls: 'ARROWS OR WASD MOVE - SPACE SHOOT - ESC PAUSE',
-    go: 'FIGHT YOUR WAY TO THE MOON', touchdown: 'TOUCHDOWN!',
-    complete: 'LEVEL 1 COMPLETE', reached: 'YOU REACHED THE MOON', next: 'LEVEL 2 COMING SOON',
+    level: 'LEVEL ', press: 'PRESS SPACE TO BLAST OFF', blast: 'BLAST OFF!',
+    controls: 'ARROW KEYS MOVE - SPACE BAR SHOOTS - ESC PAUSES - M MUTES',
+    touchdown: 'TOUCHDOWN!', complete: ' COMPLETE', next: 'PRESS ENTER FOR LEVEL ',
     home: 'PRESS ENTER FOR THE HOME SCREEN', over: 'GAME OVER', retry: 'PRESS ENTER TO TRY AGAIN',
-    paused: 'PAUSED', resume: 'PRESS ESC TO RESUME', score: 'SCORE ', earth: 'EARTH', moon: 'MOON',
+    go: 'PRESS ENTER', paused: 'PAUSED', resume: 'PRESS ESC TO RESUME', score: 'SCORE ',
+    welcome: 'WELCOME HOME!', won: 'YOU FLEW THE WHOLE SOLAR SYSTEM',
+    // the same prompts for the on-screen buttons
+    touch: {
+      press: 'TAP FIRE TO BLAST OFF', controls: 'PAD MOVES - FIRE SHOOTS', next: 'TAP FIRE FOR LEVEL ',
+      home: 'TAP FIRE FOR THE HOME SCREEN', retry: 'TAP FIRE TO TRY AGAIN', go: 'TAP FIRE',
+      resume: 'TAP THE PAUSE BUTTON TO RESUME', initialsHow: 'PAD PICKS A LETTER - FIRE SETS IT',
+    },
+    // one per level, shown with the confetti after touchdown
+    cheers: ['HIGH FIVE!', 'AWESOME FLYING!', 'YOU ROCK!', 'SUPER PILOT!', 'WOOHOO! HIGH FIVE!',
+      'OUT OF THIS WORLD!', 'COOL AS ICE!', 'STELLAR FLYING!', 'HIGH FIVE - HERO!'],
+    top: 'TOP SCORES', newTop: 'NEW TOP SCORE!', initials: 'ENTER YOUR INITIALS',
+    initialsHow: 'UP AND DOWN PICK A LETTER - ENTER SETS IT', lv: 'LV',
   };
 
   // ys are fractions of the playfield height; gap staggers the wave in time.
   function wave(t, type, ys, gap) {
     return ys.map(function (y, i) { return { t: t + i * (gap || 0), type: type, y: y }; });
   }
+  // Waves -> one script sorted by time.
+  function script() {
+    return [].concat.apply([], arguments).sort(function (a, b) { return a.t - b.t; });
+  }
 
-  const LEVELS = [{
-    number: 1, from: 'EARTH', to: 'THE MOON', title: 'EARTH TO THE MOON', duration: 70,
-    spawns: [].concat(
-      wave(3, 'drifter', [0.5]),
-      wave(5.5, 'drifter', [0.3, 0.7], 1.2),
-      wave(9, 'junk', [0.2, 0.62], 1),
-      wave(12, 'drifter', [0.25, 0.5, 0.75], 0.6),
-      wave(16, 'satellite', [0.4]),
-      wave(18.5, 'drifter', [0.7, 0.5, 0.3], 0.6),
-      wave(22, 'swooper', [0.2, 0.8], 1.8),
-      wave(26, 'junk', [0.3, 0.75, 0.5], 0.8),
-      wave(30, 'drifter', [0.2, 0.4, 0.6, 0.8], 0.5),
-      wave(32.5, 'swooper', [0.5]),
-      wave(35, 'satellite', [0.7]),
-      wave(35.8, 'junk', [0.3]),
-      wave(38, 'shooter', [0.35]),
-      wave(43, 'swooper', [0.25, 0.5, 0.75], 0.9),
-      wave(47, 'drifter', [0.8, 0.6, 0.4, 0.2], 0.5),
-      wave(51, 'shooter', [0.65]),
-      wave(52, 'junk', [0.2, 0.45], 0.8),
-      wave(55.5, 'swooper', [0.3, 0.7], 0.6),
-      wave(56.5, 'drifter', [0.5, 0.15], 0.7),
-      wave(60, 'shooter', [0.3, 0.7], 1.5),
-      wave(64, 'drifter', [0.2, 0.35, 0.5, 0.65, 0.8], 0.45)
-    ).sort(function (a, b) { return a.t - b.t; }),
-  }];
+  const LEVELS = [];
+
+  // Add a level and its types. Type names are global, so no two levels may share one.
+  function register(def) {
+    if (LEVELS[def.number - 1] === def) return def;
+    Object.keys(def.types).forEach(function (k) {
+      if (TYPES[k] && TYPES[k].level !== def.number) throw new Error('type ' + k + ' is already used by level ' + TYPES[k].level);
+    });
+    Object.keys(def.types).forEach(function (k) { TYPES[k] = Object.assign(def.types[k], { level: def.number }); });
+    LEVELS[def.number - 1] = def;
+    return def;
+  }
 
   function createGame(level, w, h, opts) {
     const skip = !!(opts && opts.skipLaunch);
@@ -68,16 +71,21 @@
       level: level, w: w, h: h,
       phase: skip ? 'flight' : 'launch', ignited: false,
       t: 0,            // seconds in the current phase (launch: since ignition)
-      flightT: 0, next: 0, spawned: 0, score: 0,
+      flightT: 0, next: 0, spawned: 0, score: (opts && opts.score) || 0,
       player: { x: Math.round(w * 0.16), y: Math.round(h / 2), hearts: PLAYER.hearts, invuln: 0, cooldown: 0 },
-      shots: [], enemies: [], enemyShots: [],
+      shots: [], enemies: [], enemyShots: [], born: [],
       events: [],      // what happened during the last step, for effects
     };
   }
 
+  // e.vy is a small per-spawn drift (-7, 0 or 7) that types may use for variety.
   function spawn(s, type, yFrac) {
     const y = TOP + 8 + yFrac * (s.h - TOP - BOTTOM - 16);
-    const e = { type: type, x: s.w + 20, y: y, y0: y, hp: TYPES[type].hp, age: 0, fire: 0.6,
+    return place(s, type, s.w + 20 + TYPES[type].w / 2, y);
+  }
+
+  function place(s, type, x, y) {
+    const e = { id: s.spawned, type: type, x: x, y: y, y0: y, hp: TYPES[type].hp, age: 0, fire: 0.6,
       vy: ((s.spawned % 3) - 1) * 7 };
     s.spawned++;
     s.enemies.push(e);
@@ -88,36 +96,25 @@
     return Math.abs(a.x - b.x) * 2 < aw + bw && Math.abs(a.y - b.y) * 2 < ah + bh;
   }
 
-  function moveEnemy(s, e, dt) {
-    const p = s.player;
-    e.age += dt;
-    if (e.type === 'drifter') {
-      e.x -= 45 * dt;
-      e.y = e.y0 + Math.sin(e.age * 2.2) * 16;
-    } else if (e.type === 'swooper') {
-      e.x -= 115 * dt;
-      e.y += Math.max(-55 * dt, Math.min(55 * dt, p.y - e.y));
-    } else if (e.type === 'shooter') {
-      if (e.age > 10) e.x -= 80 * dt;                 // gives up and flies past
-      else if (e.x > s.w * 0.8) e.x -= 70 * dt;       // flying in
-      else {
-        e.y = e.y0 + Math.sin(e.age * 1.5) * 12;
-        e.fire -= dt;
-        if (e.fire <= 0) {
-          e.fire = 1.7;
-          const dx = p.x - e.x, dy = p.y - e.y, d = Math.hypot(dx, dy) || 1;
-          s.enemyShots.push({ x: e.x - TYPES.shooter.w / 2, y: e.y,
-            vx: dx / d * ENEMY_SHOT.speed, vy: dy / d * ENEMY_SHOT.speed });
-          s.events.push({ type: 'enemyShot', x: e.x, y: e.y });
-        }
-      }
-    } else if (e.type === 'junk') {
-      e.x -= 70 * dt;
-      e.y += e.vy * dt;
-    } else {
-      e.x -= 38 * dt;
-    }
-  }
+  // What a type's move() may do besides moving itself.
+  const api = {
+    TOP: TOP, BOTTOM: BOTTOM,
+    // fire a shot from e with velocity (vx, vy), capped at ENEMY_SHOT.max
+    fire: function (s, e, vx, vy) {
+      const v = Math.hypot(vx, vy) || 1, k = Math.min(1, ENEMY_SHOT.max / v);
+      s.enemyShots.push({ x: e.x - TYPES[e.type].w / 2, y: e.y, vx: vx * k, vy: vy * k });
+      s.events.push({ type: 'enemyShot', x: e.x, y: e.y, vx: vx * k, vy: vy * k, src: e.id });
+    },
+    // fire a shot from e straight at the player
+    aim: function (s, e, speed) {
+      const dx = s.player.x - e.x, dy = s.player.y - e.y, d = Math.hypot(dx, dy) || 1;
+      api.fire(s, e, dx / d * speed, dy / d * speed);
+    },
+    // add another thing at (x, y), e.g. the pieces of something that splits
+    spawn: function (s, type, x, y) {
+      return s.enemies.length + s.born.length < MAX_ENEMIES ? (s.born.push({ type: type, x: x, y: y }), true) : false;
+    },
+  };
 
   function hurt(s) {
     const p = s.player;
@@ -149,15 +146,17 @@
       s.next++;
     }
 
-    s.enemies.forEach(function (e) { moveEnemy(s, e, dt); });
+    s.enemies.forEach(function (e) { e.age += dt; TYPES[e.type].move(e, s, dt, api); });
+    s.born.forEach(function (b) { place(s, b.type, b.x, b.y); });
+    s.born = [];
     s.shots.forEach(function (b) { b.x += SHOT.speed * dt; });
-    s.enemyShots.forEach(function (b) { b.x += b.vx * dt; b.y += b.vy * dt; });
+    s.enemyShots.forEach(function (b) { b.x += b.vx * ENEMY_SHOT.pace * dt; b.y += b.vy * ENEMY_SHOT.pace * dt; });
 
     // player shots against enemies
     s.shots.forEach(function (b) {
       for (let i = 0; i < s.enemies.length; i++) {
         const e = s.enemies[i], T = TYPES[e.type];
-        if (e.hp <= 0 || !overlap(b, SHOT.w, SHOT.h, e, T.w, T.h)) continue;
+        if (e.hp <= 0 || T.pickup || !overlap(b, SHOT.w, SHOT.h, e, T.w, T.h)) continue;
         b.dead = true;
         if (--e.hp <= 0) {
           s.score += T.score;
@@ -172,26 +171,36 @@
     // things that hit the player
     s.enemies.forEach(function (e) {
       const T = TYPES[e.type];
-      if (e.hp <= 0 || !overlap(p, PLAYER.w, PLAYER.h, e, T.w, T.h)) return;
-      e.hp = 0;                                        // the collision wrecks it either way
+      if (e.hp <= 0) return;
+      // a heart is caught by any part of the rocket; harm needs the middle
+      if (!overlap(p, T.pickup ? PLAYER.w : PLAYER.hitW, T.pickup ? PLAYER.h : PLAYER.hitH, e, T.w, T.h)) return;
+      if (T.boss) { if (p.invuln <= 0) hurt(s); return; }   // a boss shrugs off a ramming
+      e.hp = 0;                                        // the collision wrecks anything smaller
+      if (T.pickup) {
+        p.hearts = Math.min(PLAYER.hearts, p.hearts + 1);
+        s.events.push({ type: 'pickup', x: e.x, y: e.y });
+        return;
+      }
       s.events.push({ type: 'boom', x: e.x, y: e.y, kind: e.type });
       if (p.invuln <= 0) hurt(s);
     });
     s.enemyShots.forEach(function (b) {
-      if (!overlap(p, PLAYER.w, PLAYER.h, b, ENEMY_SHOT.w, ENEMY_SHOT.h)) return;
+      if (!overlap(p, PLAYER.hitW, PLAYER.hitH, b, ENEMY_SHOT.w, ENEMY_SHOT.h)) return;
       b.dead = true;
       if (p.invuln <= 0) hurt(s);
     });
 
     s.shots = s.shots.filter(function (b) { return !b.dead && b.x < s.w + 10; });
-    s.enemies = s.enemies.filter(function (e) { return e.hp > 0 && e.x > -40; });
+    s.enemies = s.enemies.filter(function (e) {             // gone: destroyed, or far off any edge
+      return e.hp > 0 && e.x > -60 && e.x < s.w + 140 && e.y > -80 && e.y < s.h + 80;
+    });
     s.enemyShots = s.enemyShots.filter(function (b) {
       return !b.dead && b.x > -10 && b.x < s.w + 10 && b.y > -10 && b.y < s.h + 10;
     });
 
     if (p.hearts <= 0) { s.phase = 'gameover'; s.t = 0; return; }
     const scriptDone = s.next >= L.spawns.length && s.flightT >= L.duration;
-    if (scriptDone && (s.enemies.length === 0 || s.flightT >= L.duration + CLEAR_GRACE)) {
+    if (scriptDone && (s.enemies.length === 0 || s.flightT >= L.duration + (L.grace || CLEAR_GRACE))) {
       s.phase = 'landing'; s.t = 0;
       s.shots = []; s.enemies = []; s.enemyShots = [];
     }
@@ -224,9 +233,9 @@
     return Math.max(0, Math.min(1, s.flightT / s.level.duration));
   }
 
-  const api = { TYPES: TYPES, PLAYER: PLAYER, SHOT: SHOT, ENEMY_SHOT: ENEMY_SHOT, LEVELS: LEVELS, STRINGS: STRINGS,
+  const exported = { TYPES: TYPES, register: register, wave: wave, script: script, api: api, place: place, MAX_ENEMIES: MAX_ENEMIES, PLAYER: PLAYER, SHOT: SHOT, ENEMY_SHOT: ENEMY_SHOT, LEVELS: LEVELS, STRINGS: STRINGS,
     LAUNCH_TIME: LAUNCH_TIME, LANDING_TIME: LANDING_TIME, CLEAR_GRACE: CLEAR_GRACE, TOP: TOP,
     createGame: createGame, spawn: spawn, step: step, progress: progress };
-  if (typeof module !== 'undefined' && module.exports) module.exports = api;
-  else root.SFGame = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = exported;
+  else root.SFGame = exported;
 })(typeof window !== 'undefined' ? window : globalThis);

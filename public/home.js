@@ -2,12 +2,30 @@
 // it up with nearest-neighbour sampling, so every scene pixel is a crisp block.
 (function () {
   'use strict';
-  const SF = window.SF, G = window.SFG;
+  const SF = window.SF, G = window.SFG, Scores = window.SFScores;
   const T = SF.TEXT;
   const canvas = document.getElementById('scene');
   const startBtn = document.getElementById('start');
   const ctx = canvas.getContext('2d');
   const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // a finger rather than a mouse: explain the on-screen buttons, not the keys
+  let touch = window.matchMedia('(pointer: coarse)').matches;
+  window.addEventListener('pointerdown', function (e) { if (e.pointerType === 'touch') touch = true; });
+  window.addEventListener('keydown', function () { touch = false; });
+
+  // The title tune. Browsers only let sound start from a key or a tap, so it begins at the
+  // first one (or straight away where the browser allows it, e.g. coming back from the game).
+  const Sound = window.SFAudio.create();
+  try { Sound.setMuted(localStorage.getItem('sf.mute') === '1'); } catch (err) { /* storage unavailable */ }
+  function tune() { Sound.unlock(); if (!Sound.playing) Sound.music('title'); }
+  ['keydown', 'pointerup', 'touchend', 'click'].forEach(function (type) { window.addEventListener(type, tune); });
+  window.addEventListener('keydown', function (e) {
+    if (e.code !== 'KeyM' || e.repeat) return;
+    Sound.setMuted(!Sound.muted);
+    try { localStorage.setItem('sf.mute', Sound.muted ? '1' : '0'); } catch (err) { /* storage unavailable */ }
+  });
+  document.addEventListener('visibilitychange', function () { Sound.pause(document.hidden); });
+  tune();
 
   const REF_H = 270;                      // scene height the sprites are designed for
   const ROCKET_ANGLE = 52 * Math.PI / 180; // clockwise from straight up
@@ -15,7 +33,7 @@
   const FLAME = ['#fff6c8', '#ffd95a', '#ff9a2e', '#f0524a', '#a8327a', '#4c2466'];
 
   let hot = false;
-  let W = 0, H = 0, bg = null, twinkles = [], rocket = null, particles = [], layout = null;
+  let W = 0, H = 0, cssW = 0, cssH = 0, scores = [], bg = null, twinkles = [], rocket = null, particles = [], layout = null;
 
   const makeCanvas = G.makeCanvas, spriteCanvas = G.spriteCanvas, drawText = G.drawText, rng = G.rng;
   function rocketCanvas() { return G.gridCanvas(SF.outline(SF.ROCKET), 1); }
@@ -48,7 +66,7 @@
     // start button
     const bs = k >= 0.8 ? 2 : 1;
     const bw = (SF.textWidth(T.start) + 12) * bs, bh = 13 * bs;
-    const button = { x: Math.round((W - bw) / 2), y: H - bh - 10, w: bw, h: bh, scale: bs };
+    const button = { x: Math.round((W - bw) / 2), y: H - bh - 17, w: bw, h: bh, scale: bs };   // the controls line sits below it
     return { k: k, sun: sun, planets: planets, titleScale: titleScale, labels: k >= 0.95, button: button };
   }
 
@@ -128,18 +146,17 @@
   }
 
   function build() {
-    const scale = Math.max(2, Math.round(window.innerHeight / REF_H));
-    W = Math.ceil(window.innerWidth / scale);
-    H = Math.ceil(window.innerHeight / scale);
-    canvas.width = W; canvas.height = H;
+    const size = G.fit(canvas);
+    W = size.W; H = size.H; cssW = size.cssW; cssH = size.cssH;
     ctx.imageSmoothingEnabled = false;
+    try { scores = Scores.load(localStorage); } catch (err) { scores = []; }
     layout = computeLayout();
     bg = paintBackground();
     rocket = { sprite: rocketCanvas(), x: W * 0.6, y: H * 0.37, scale: layout.k >= 0.8 ? 1 : 0.5, puff: layout.k >= 0.8 ? 2 : 1 };
     particles = [];
 
     // the real <button> sits invisibly over the one drawn on the canvas
-    const b = layout.button, sx = window.innerWidth / W, sy = window.innerHeight / H;
+    const b = layout.button, sx = cssW / W, sy = cssH / H;
     startBtn.style.left = b.x * sx + 'px'; startBtn.style.top = b.y * sy + 'px';
     startBtn.style.width = b.w * sx + 'px'; startBtn.style.height = b.h * sy + 'px';
   }
@@ -154,6 +171,27 @@
     ctx.fillStyle = hot ? '#4a34b0' : '#1c1450';
     ctx.fillRect(b.x + u, b.y + u, b.w - 2 * u, b.h - 2 * u);
     drawText(ctx, T.start, b.x + Math.round((b.w - SF.textWidth(T.start) * u) / 2), b.y + 3 * u, u, '#f2ffff');
+  }
+
+  // How to play, always on screen under the button.
+  function drawControls() {
+    const str = touch ? T.touchControls : T.controls;
+    const y = H - 11, x = Math.round((W - SF.textWidth(str)) / 2);
+    drawText(ctx, str, x + 1, y + 1, 1, '#0b0820');
+    drawText(ctx, str, x, y, 1, '#ffd95a');
+  }
+
+  // Like a cabinet left alone: every so often the top scores come up over the scene.
+  function showingScores(t) { return !still && scores.length > 0 && t % 20 > 12; }
+  function drawTopScores() {
+    const u = H >= 250 ? 2 : 1, rows = scores.length * 9 * u, top = layout.button.y - 8;
+    const y = Math.max(4, Math.round((top - rows - 30) / 2));
+    ctx.fillStyle = 'rgba(7, 6, 15, 0.84)';
+    ctx.fillRect(0, 0, W, top);
+    const tw = SF.textWidth(T.top) * 3;
+    drawText(ctx, T.top, Math.round((W - tw) / 2), y + 3, 3, '#2a1458');
+    drawText(ctx, T.top, Math.round((W - tw) / 2), y, 3, function (row) { return TITLE_ROWS[row]; });
+    G.drawScores(ctx, W, y + 30, scores, u, -1, false);
   }
 
   function frame(t, dt) {
@@ -200,7 +238,13 @@
     ctx.drawImage(rocket.sprite, -w / 2, -len / 2, w, len);
     ctx.restore();
 
+    if (!Sound.running && !Sound.muted && !still) {   // say how to get the music going
+      const hint = touch ? T.touchMusic : T.music;
+      drawText(ctx, hint, Math.round((W - SF.textWidth(hint)) / 2), 4, 1, '#737bb0');
+    }
+    if (showingScores(t)) drawTopScores();
     drawButton(t);
+    drawControls();
   }
 
   let last = 0;
@@ -224,10 +268,12 @@
   });
 
   let pending = 0;
-  window.addEventListener('resize', function () {
+  function rebuild() {
     clearTimeout(pending);
     pending = setTimeout(function () { build(); if (still) frame(0, 0); }, 120);
-  });
+  }
+  window.addEventListener('resize', rebuild);
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', rebuild);
 
   build();
   if (still) frame(0, 0); else requestAnimationFrame(loop);
